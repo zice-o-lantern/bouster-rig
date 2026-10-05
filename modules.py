@@ -144,17 +144,14 @@ class IKSystem(System):
         cmds.poleVectorConstraint(self._poleVector.curve, f"ikh_{end_chain_name}")
 
         if "softIK" in kwargs and kwargs["softIK"]:
-            print("hi")
             _offset_softIK = cmds.group(em=True, n=f"offset_softIK_{end_chain_name}")
             cmds.matchTransform(_offset_softIK, self._encChain_controller.offset, pos=True, rot=True)
-            _offset_softIK = cmds.parent(_offset_softIK, self._encChain_controller.curve)
+            # cmds.parent(_offset_softIK, self._encChain_controller.curve)
             _offset = _offset_softIK
             # cmds.parent(_ikHandle[0], _offset)
 
             # Add ratio attribute to handle
             cmds.addAttr(self._encChain_controller.curve, ln="ratio", at="float", min=0, max=1, dv=0.1, keyable=True)
-
-            print(_offset_softIK)
             # Distance between handle and start chain
             editor_name = NodeEditorWindow()
             editor_name.show_window()
@@ -163,8 +160,8 @@ class IKSystem(System):
             cmds.createNode('distanceBetween', name=f"hardDistance_{end_chain_name}")
             cmds.connectAttr(f"{self._chain.startChain}.worldMatrix[0]", f"hardDistance_{end_chain_name}.inMatrix1")
             cmds.connectAttr(f"{self._encChain_controller.curve}.worldMatrix[0]", f"hardDistance_{end_chain_name}.inMatrix2")
-            cmds.expression(s=f"$chainLength = {self._chain.middleChain}.translateX + {self._chain.endChain}.translateX;\n\n$softRatio = $chainLength * (1 - {self._encChain_controller.curve}.ratio);\n\n$targetDistance = $chainLength - $softRatio;\n\n$hardDis = {f'hardDistance_{end_chain_name}'}.distance;\n\n$expResult = max($targetDistance * (1 - exp(($softRatio - $hardDis)/$targetDistance)), 0);\n\ntranslateY = $expResult;",
-                    n=f"softIK_{end_chain_name}", o=_offset_softIK[0], uc="all", ae=True)
+            cmds.expression(s=f"$chainLength = abs({self._chain.middleChain}.translateX + {self._chain.endChain}.translateX);\n\n$softRatio = $chainLength * (1 - {self._encChain_controller.curve}.ratio);\n\n$targetDistance = $chainLength - $softRatio;\n\n$hardDis = {f'hardDistance_{end_chain_name}'}.distance;\n\n$expResult = max($targetDistance * (1 - exp(($softRatio - $hardDis)/$targetDistance)), 0);\n\ntranslateY = $expResult;",
+                    n=f"softIK_{end_chain_name}", o=_offset_softIK, uc="all", ae=True)
             
 
 
@@ -173,7 +170,7 @@ class IKSystem(System):
             footRoll_loc_par = kwargs["footRollLoc"]
 
             # Parent foot roll to ik controller
-            cmds.parent(footRoll_loc_par, _offset)
+            # cmds.parent(footRoll_loc_par, self._encChain_controller.curve)
 
             cmds.select(footRoll_loc_par, hi=True)
             footRoll_locs = cmds.ls(long=True, sl=True, type='transform')
@@ -182,20 +179,46 @@ class IKSystem(System):
             for loc in footRoll_locs:
                 if _loc_controllers == []:
                     _loc_controllers.append(Controller(f"fr_{loc.split('|')[-1]}", shape="sphere", color="RED", scale=(0.2, 0.2, 0.2), matchTo=loc, 
-                            parentTo=_offset))
+                            parentTo=self._encChain_controller.curve))
                     
                 else:
                     _loc_controllers.append(Controller(f"fr_{loc.split('|')[-1]}", shape="sphere", color="RED", scale=(0.2, 0.2, 0.2), matchTo=loc,
                             parentTo=_loc_controllers[-1].curve))
 
-            cmds.aimConstraint(_loc_controllers[-1].curve, self._chain.endChain, aimVector=(1, 0, 0), upVector=(0, 0, 1), worldUpType="vector", worldUpVector=(0, 0, 1))
+            # Aim constraints for foot joint
+            _dir = kwargs["footRoll_dir"]
 
+            # up_ball_loc = cmds.spaceLocator(n=f"{end_chain_name}_aimLoc_foot", p=cmds.xform(self._chain.endChain, q=True, ws=True, t=True)[0])
+            up_ball_loc = cmds.spaceLocator(n=f"aimLoc_foot_{end_chain_name}")
+            cmds.matchTransform(up_ball_loc, self._encChain_controller.curve, pos=True, rot=True)
+
+            _distance = 10
+            cmds.move(_distance * -_dir, 0, 0, up_ball_loc, r=True, os=True)
+
+            cmds.parent(up_ball_loc, _loc_controllers[-1].curve)
+
+            cmds.aimConstraint(_loc_controllers[-1].curve, self._chain.endChain, aimVector=(_dir, 0, 0), upVector=(0, 0, _dir), worldUpType="object", worldUpObject=up_ball_loc[0])
+            cmds.hide(up_ball_loc)
+
+            # Aim constraint for ball joint
+            
             _ball = cmds.listRelatives(_joints[-1], children=True, type='joint')[0]
-            cmds.aimConstraint(_loc_controllers[-2].curve, _ball, aimVector=(1, 0, 0), upVector=(0, 0, 1), worldUpType="vector", worldUpVector=(0, 0, 1))
+            _ballEnd_up_loc = cmds.spaceLocator(n=f"aimLoc_ball_{end_chain_name}")
+            cmds.matchTransform(_ballEnd_up_loc, _ball, pos=True, rot=True)
+
+            cmds.move(0, 0, _distance, _ballEnd_up_loc, r=True, os=True)
+
+            cmds.parent(_ballEnd_up_loc, _loc_controllers[-1].curve)
+
+            cmds.aimConstraint(_loc_controllers[-2].curve, _ball, aimVector=(_dir, 0, 0), upVector=(0, 0, 1), worldUpType="object", worldUpObject=_ballEnd_up_loc[0])
+            cmds.hide(_ballEnd_up_loc)
+
             cmds.delete(footRoll_loc_par)
             
             # print(footRoll_locs)
-            cmds.parent(_ikHandle[0], _loc_controllers[-1].curve)
+            # cmds.parent(_ikHandle[0], _loc_controllers[-1].curve)
+            cmds.parent(_offset_softIK, _loc_controllers[-1].curve)
+            cmds.parent(_ikHandle[0], _offset_softIK)
 
 
         else:
@@ -328,6 +351,10 @@ class IKFKSwitch(System):
     def ik_controller_socket(self):
         return self._arm_settings.ik.ik_controller.offset
 
+    @property
+    def settings_socket(self):
+        return self._arm_settings.settings.offset
+
 class IKSplineSystem(System):
     def __init__(self):
         _ikSpline = cmds.ikHandle(sj="spine_01", ee="spine_05", sol="ikSplineSolver", n="ikh_Spline_spine")
@@ -402,15 +429,17 @@ class IKSplineSystem(System):
 
 class NeckSystem(System):
     def __init__(self):
+
         _ctrl_neck_01 = Controller("neck_01", color="YELLOW", shape="cube", scale=(.2, 1, 1), height_baseline=True,
                                         matchTo="neck_01", parentConstraintTo="neck_01")
 
-        ctrl_neck_02 = Controller("neck_02", color="YELLOW", shape="cube", scale=(.2, 1, 1), height_baseline=True,
+        _ctrl_neck_02 = Controller("neck_02", color="YELLOW", shape="cube", scale=(.2, 1, 1), height_baseline=True,
                                   matchTo="neck_02", parentConstraintTo="neck_02", parentTo=_ctrl_neck_01.curve)
 
-        ctrl_head = Controller("head", color="YELLOW", shape="cube", scale=(1.2, 1.2, .7), height_baseline=True,
-                               matchTo="head", parentConstraintTo="head", parentTo=ctrl_neck_02.curve)
+        _ctrl_head = Controller("head", color="YELLOW", shape="cube", scale=(1.2, 1.2, .7), height_baseline=True,
+                               matchTo="head", parentConstraintTo="head", parentTo=_ctrl_neck_02.curve)
 
         self._start_socket = cmds.group(_ctrl_neck_01.offset, n="mod_head")
+        cmds.orientConstraint("world_loc", _ctrl_head.offset, mo=True)
 
         self._end_socket = "head"

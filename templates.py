@@ -34,7 +34,9 @@ def biped_template():
     cmds.parentConstraint(shoulder_r.endSocket, arm_r.ik_socket, mo=True)
     cmds.parentConstraint(shoulder_r.endSocket, arm_r.fk_socket, mo=True)
 
-def quadruped_template():
+def quadruped_template(name="quadruped", mesh=None):
+    cmds.spaceLocator(n="world_loc")
+    cmds.hide("world_loc")
     # Root
     root = modules.Controller("root", shape="cross", color="GREEN",scale=(4, 4, 4))
     cmds.group(root.offset, n="mod_root")
@@ -45,23 +47,23 @@ def quadruped_template():
 
     # Limbs
     limb_f_l = modules.IKFKSwitch("upperlimb_f_l", "limb_f_L", orientToWorld=True, direction="forward", 
-            softIK=True, footRoll=True, footRollLoc="piv_heel_f_l", xAlignSettings=True)
+            softIK=True, footRoll=True, footRollLoc="piv_heel_f_L", footRoll_dir=1, xAlignSettings=True)
     limb_f_r = modules.IKFKSwitch("upperlimb_f_r", "limb_f_R", orientToWorld=True, direction="forward", 
-            softIK=True, footRoll=True, footRollLoc="piv_heel_f_r")
+            softIK=True, footRoll=True, footRollLoc="piv_heel_f_R", footRoll_dir=-1, xAlignSettings=True)
 
     # Arm constraints
 
     cmds.parentConstraint(shoulder_l.endSocket, limb_f_l.ik_socket, mo=True)
-    cmds.parentConstraint(shoulder_l.endSocket, limb_f_l.pv_socket.offset, mo=True)
+    cmds.parentConstraint(root.curve, limb_f_l.pv_socket.offset, mo=True)
 
     cmds.parentConstraint(shoulder_r.endSocket, limb_f_r.ik_socket, mo=True)
-    cmds.parentConstraint(shoulder_r.endSocket, limb_f_r.pv_socket.offset, mo=True)
+    cmds.parentConstraint(root.curve, limb_f_r.pv_socket.offset, mo=True)
 
     limb_b_l = modules.IKFKSwitch("upperlimb_b_l", "limb_b_L", orientToWorld=True, 
-            softIK=True, footRoll=True, footRollLoc="piv_heel_b_l", xAlignSettings=True)
+            softIK=True, footRoll=True, footRollLoc="piv_heel_b_L", footRoll_dir=1, xAlignSettings=True)
     
     limb_b_r = modules.IKFKSwitch("upperlimb_b_r", "limb_b_R", orientToWorld=True, 
-            softIK=True, footRoll=True, footRollLoc="piv_heel_b_r")
+            softIK=True, footRoll=True, footRollLoc="piv_heel_b_R", footRoll_dir=-1)
 
 
     # Spine
@@ -74,17 +76,25 @@ def quadruped_template():
     cmds.parentConstraint(spine.endSocket, shoulder_r.startSocket, mo=True)
 
     cmds.parentConstraint(spine.body_socket, limb_b_l.ik_socket, mo=True)
-    cmds.parentConstraint(spine.body_socket, limb_b_l.pv_socket.offset, mo=True)
+    cmds.parentConstraint(root.curve, limb_b_l.pv_socket.offset, mo=True)
 
     cmds.parentConstraint(spine.body_socket, limb_b_r.ik_socket, mo=True)
-    cmds.parentConstraint(spine.body_socket, limb_b_r.pv_socket.offset, mo=True)
+    cmds.parentConstraint(root.curve, limb_b_r.pv_socket.offset, mo=True)
 
-    cmds.parentConstraint(spine.body_socket, neck.startSocket, mo=True)
+    cmds.parentConstraint(spine.endSocket, neck.startSocket, mo=True)
     # Root Constraints
     cmds.parentConstraint(root.curve, spine.startSocket, mo=True)
     cmds.parentConstraint(root.curve, limb_b_l.ik_controller_socket, mo=True)
     cmds.parentConstraint(root.curve, limb_b_r.ik_controller_socket, mo=True)
     cmds.parentConstraint(root.curve, limb_f_r.ik_controller_socket, mo=True)
     cmds.parentConstraint(root.curve, limb_f_l.ik_controller_socket, mo=True)
+    cmds.parentConstraint(root.curve, limb_b_l.settings_socket, mo=True)
+    cmds.parentConstraint(root.curve, limb_b_r.settings_socket, mo=True)
+    cmds.parentConstraint(root.curve, limb_f_r.settings_socket, mo=True)
+    cmds.parentConstraint(root.curve, limb_f_l.settings_socket, mo=True)
 
-    cmds.group()
+    rig = cmds.group([s for s in cmds.ls("mod_*") if cmds.listRelatives(s, parent=True) is None], n="RIG")
+    cmds.parent("world_loc", rig)
+    skeleton = cmds.group("root", n="SKELETON")
+    _mesh = cmds.group(mesh, n="GEO") if mesh else None
+    cmds.group([rig, skeleton, _mesh], n=name)

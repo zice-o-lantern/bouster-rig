@@ -56,7 +56,6 @@ class Curve:
             cmds.scale(_scale[0], _scale[1], _scale[2], _name)
             if 'rotate' in kwargs:
                 _rotate = kwargs["rotate"]
-                print(_rotate)
                 cmds.rotate(f"{_rotate[0]}deg", f"{_rotate[1]}deg", f"{_rotate[2]}deg", _name)
             cmds.makeIdentity(_name, a=True)
 
