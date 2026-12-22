@@ -24,7 +24,7 @@ class System:
         return self._mod
 
 class FKSystem(System):
-    def __init__(self, jnt, name):
+    def __init__(self, jnt, name, **kwargs):
         self._chain = JointChain(jnt, 'FK', length=3, color="BLUE")
         cmds.select(jnt, hi=True)
         _jnts = cmds.ls(long=True,sl=True, type="joint")[:3]
@@ -52,17 +52,19 @@ class FKSystem(System):
         _scale_middle_chain = cmds.getAttr(f"{self._chain.endChain}.tx") * 0.1 * 0.5
         _scale_end_chain = _scale_middle_chain/2
 
+        _scale_fk = kwargs.get("fk_scale", 0.5)
+
         _up = Controller(f"{_sC}", color="BLUE", shape="cube",
-                        scale=(0.5, _scale_start_chain, 0.5), rotate=(0, 0, -90),
-                        matchTo=self._chain.startChain, orientConstraintTo=self._chain.startChain)
+            scale=(_scale_fk, _scale_start_chain, _scale_fk), rotate=(0, 0, -90),
+            matchTo=self._chain.startChain, orientConstraintTo=self._chain.startChain)
         _middle = Controller(f"{_mC}", color="BLUE", shape="cube",
-                            scale=(0.5, _scale_middle_chain, 0.5), rotate=(0, 0, -90),
-                            matchTo=self._chain.middleChain, orientConstraintTo=self._chain.middleChain,
-                             parentTo=_up.curve)
+            scale=(_scale_fk, _scale_middle_chain, _scale_fk), rotate=(0, 0, -90),
+            matchTo=self._chain.middleChain, orientConstraintTo=self._chain.middleChain,
+            parentTo=_up.curve)
         _down = Controller(f"{_eC}", color="BLUE", shape="cube",
-                            scale=(0.5, _scale_end_chain, 0.5), rotate=(0, 0, -90),
-                            matchTo=self._chain.endChain, orientConstraintTo=self._chain.endChain,
-                           parentTo=_middle.curve)
+            scale=(_scale_fk, _scale_end_chain, _scale_fk), rotate=(0, 0, -90),
+            matchTo=self._chain.endChain, orientConstraintTo=self._chain.endChain,
+            parentTo=_middle.curve)
 
         self._controllers = [_up, _middle, _down]
 
@@ -100,16 +102,16 @@ class IKSystem(System):
         for idx, jnt in enumerate(_joints):
             cmds.parentConstraint(self._chain.jntChain[idx], jnt)
         
-        _orientToWorld = False
-        if "orientToWorld" in kwargs:
-            _orientToWorld = kwargs["orientToWorld"]
+        _orientToObject = False
+        if "orientToObject" in kwargs:
+            _orientToObject = kwargs["orientToObject"]
 
         _ik_scale = 1
-        if "scale_ik" in kwargs:
-            _ik_scale = kwargs["scale_ik"]
+        if "ik_scale" in kwargs:
+            _ik_scale = kwargs["ik_scale"]
 
         self._encChain_controller = Controller(f"IK_{end_chain_name}", shape="cube", height_baseline=True, color="RED",
-                matchTo=self._chain.endChain, orientToWorld=_orientToWorld,
+                matchTo=self._chain.endChain, orientToObject=_orientToObject,
                 scale=(_ik_scale, _ik_scale, _ik_scale))
         _offset = self._encChain_controller.curve
         
@@ -249,19 +251,22 @@ class IKFKSystem:
         cmds.select(joint, hi=True)
         _jntName = joint.split("|")[-1]
         self._chain = cmds.ls(long=True, sl=True, type="joint")[:3]
-        self._fk = FKSystem(_jntName, mod_name)
+        self._fk = FKSystem(_jntName, mod_name, **kwargs)
         self._ik = IKSystem(_jntName, mod_name, **kwargs)
-        
-        self._settings = Controller(f"settings_{mod_name}", shape="cross", color="GREEN",scale=(0.25, 0.25, 0.25),
-                                    matchTo=joint, orientToWorld=True)
+
+        _orientToObject = kwargs.get("settingsorientToObject", False)
+        _settings_scale = kwargs.get("setting_scale", 0.25)
+        _settings_distance = kwargs.get("setting_distance", 40)
+        self._settings = Controller(f"settings_{mod_name}", shape="cross", color="GREEN",scale=(_settings_scale, _settings_scale, _settings_scale),
+                                    matchTo=joint, orientToObject=_orientToObject)
         # cmds.matchTransform(self._settings.offset, joint, pos=True)
-        cmds.rotate('90deg', 0, 0, self._settings.offset)
+        # cmds.rotate('90deg', 0, 0, self._settings.offset)
 
         _dir = 1
         if "_R" in mod_name:
             _dir = -1
 
-        _settings_distance = 20
+        _settings_distance = _settings_distance * _settings_scale
         if "xAlignSettings" in kwargs and kwargs["xAlignSettings"]:
             cmds.move(_settings_distance * _dir, 0, 0, self._settings.offset, r=True)
         else:
@@ -336,6 +341,7 @@ class IKFKSwitch(System):
         # self._start_socket = cmds.group(f"mod_FK_{mod_name}", f"mod_IK_{mod_name}", f"offset_settings_{mod_name}",
         #                                 n=f"mod_{mod_name}")
         self._end_socket = self._arm_settings.chain[-1]
+        self._mod = self._arm_settings._mod
 
     @property
     def ik_socket(self):
@@ -382,26 +388,25 @@ class IKSplineSystem(System):
                                  move=(0, -15, 0), height_baseline=True, matchTo="pelvis", parentConstraintTo="pelvis",
                                  parentTo=self._ctrl_body.curve)
 
-        ctrl_fk_spine_01 = Controller("FK_spine_01", color="YELLOW", shape="cube",
+        ctrl_fk_spine_01 = Controller("FK_spine_01", color="YELLOW", shape="cube", rotate=(0, 0, -90),
                                       scale=(.2, 2, 2), height_baseline=True,
-                                      matchTo="spine_01", parentTo=self._ctrl_body.curve)
+                                      matchTo="spine_01", orientToObject=False, parentTo=self._ctrl_body.curve)
 
-        ctrl_fk_spine_02 = Controller("FK_spine_02", color="YELLOW", shape="cube",
+        ctrl_fk_spine_02 = Controller("FK_spine_02", color="YELLOW", shape="cube", rotate=(0, 0, -90),
                                       scale=(.2, 2, 2), height_baseline=True,
-                                      matchTo="spine_02", parentTo=ctrl_fk_spine_01.curve)
+                                      matchTo="spine_02", orientToObject=False, parentTo=ctrl_fk_spine_01.curve)
 
-        ctrl_fk_spine_03 = Controller("FK_spine_03", color="YELLOW", shape="cube",
+        ctrl_fk_spine_03 = Controller("FK_spine_03", color="YELLOW", shape="cube", rotate=(0, 0, -90),
                                       scale=(.2, 2, 2), height_baseline=True,
-                                      matchTo="spine_03", parentTo=ctrl_fk_spine_02.curve)
-        # cmds.matchTransform(ctrl_fk_spine_03.offset, "spine_03")
+                                      matchTo="spine_03", orientToObject=False, parentTo=ctrl_fk_spine_02.curve)
 
-        ctrl_fk_spine_04 = Controller("FK_spine_04", color="YELLOW", shape="cube",
+        ctrl_fk_spine_04 = Controller("FK_spine_04", color="YELLOW", shape="cube", rotate=(0, 0, -90),
                                       scale=(.2, 2, 2), height_baseline=True,
-                                      matchTo="spine_04", parentTo=ctrl_fk_spine_03.curve)
+                                      matchTo="spine_04", orientToObject=False, parentTo=ctrl_fk_spine_03.curve)
 
-        ctrl_fk_spine_05 = Controller("FK_spine_05", color="YELLOW", shape="cube",
+        ctrl_fk_spine_05 = Controller("FK_spine_05", color="YELLOW", shape="cube", rotate=(0, 0, -90),
                                       scale=(.2, 2, 2), height_baseline=True,
-                                      matchTo="spine_05", parentTo=ctrl_fk_spine_04.curve)
+                                      matchTo="spine_05", orientToObject=False, parentTo=ctrl_fk_spine_04.curve)
 
         ctrl_hips = IKSplineController("hips", color="RED", shape="star", scale=(2, 2, 2), order="down",
                                        matchTo="spine_01", parentTo=ctrl_fk_spine_01.curve)
@@ -440,6 +445,6 @@ class NeckSystem(System):
                                matchTo="head", parentConstraintTo="head", parentTo=_ctrl_neck_02.curve)
 
         self._start_socket = cmds.group(_ctrl_neck_01.offset, n="mod_head")
-        cmds.orientConstraint("world_loc", _ctrl_head.offset, mo=True)
+        cmds.orientConstraint("ctrl_root", _ctrl_head.offset, mo=True)
 
         self._end_socket = "head"

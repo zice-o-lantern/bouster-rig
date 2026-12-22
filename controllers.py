@@ -11,10 +11,8 @@ class Controller:
         cmds.group(n=self._offset, em=True)
         cmds.parent(self._curve, self._offset)
 
-        if "matchTo" in kwargs and "orientToWorld" in kwargs:
-            cmds.matchTransform(self._offset, kwargs["matchTo"], pos=kwargs["orientToWorld"])
-        elif "matchTo" in kwargs:
-            cmds.matchTransform(self._offset, kwargs["matchTo"])
+        if "matchTo" in kwargs:
+            cmds.matchTransform(self._offset, kwargs["matchTo"], pos=True, rot=kwargs.get("orientToObject", True))
 
         if "parentConstraintTo" in kwargs:
             cmds.parentConstraint(self._curve, kwargs["parentConstraintTo"])
